@@ -109,6 +109,14 @@ body.comfort .ttext{font-size:1.15rem;line-height:1.9;letter-spacing:.03em}
 body.wait .opt:not(.right),body.wait [data-a="nextq"],body.wait [data-a="qnext"],body.wait [data-a="onext"],body.wait [data-a="ocheck"],body.wait [data-a="quote"],body.wait [data-a="number"]{opacity:.4;pointer-events:none}
 body.wait .row::after{content:"⏳ Even wachten. Lees ondertussen wat er misging.";display:block;width:100%;font-size:.9rem;color:#8a5a00;margin-top:6px}
 
+/* phones: the name on one line, the bar and the numbers below it; a shorter top bar */
+@media (max-width:560px){
+ .board.cls li{grid-template-columns:1fr;gap:4px;padding-top:10px;padding-bottom:10px}
+ .board.cls li>span:last-child{font-size:.95rem}
+ .top{flex-wrap:wrap;gap:8px}.top .btn{padding:8px 12px;box-shadow:0 3px 0 var(--ink,#1d2b1f)}
+ .toptitle{order:3;flex-basis:100%;white-space:normal;font-size:1.15rem}
+}
+
 </style>
 </head>
 <body>
@@ -1355,7 +1363,7 @@ on("boards", () => { const b = store.get("boards", {});
 let T = { draft: null };
 const blank = () => ({ id: "t" + Date.now().toString(36), level: S.level, title: "", kind: "Examentekst", source: "", paras: [], questions: [] });
 function saveLocalPacks() { store.set("packs", PACKS); }
-on("teacher", () => { T.draft = null; drawTeacher(); });
+on("teacher", () => { T.draft = null; drawTeacher(SITENOTE || (SITECFG ? "Het klasbord van deze site komt uit klasbord.json (klas " + esc(CFG.klas) + "). Je hoeft hier niets in te vullen." : undefined)); });
 function drawTeacher(note) {
   const d = T.draft;
   if (!d) return render(`${topbar("Docent")}<div class="solo"><p>Hier voeg je eigen teksten toe, bijvoorbeeld uit oude examens. Ze verschijnen op het dashboard tussen de andere.</p>
@@ -1442,14 +1450,16 @@ on("t_export", () => { try { const blob = new Blob([studentHTML()], { type: "tex
    {"url":"https://….supabase.co","key":"sb_publishable_…","klas":"M4B"}
    The teacher uploads that file once; new versions of the trainer then need no leerlingversie.
    Settings typed on the Docent page of a device win over the file. Adding ?klas=CODE to the address picks another class. */
-let SITECFG = false;
-function okCfg(c) { return !!c && typeof c.url === "string" && /^https:\/\/[a-z0-9.-]+$/i.test(c.url.replace(/\/+$/, "")) && typeof c.key === "string" && c.key.length > 0 && !/[^\x21-\x7e]/.test(c.key) && !/service_role|^sb_secret_/.test(c.key) && typeof c.klas === "string" && /^[^<>"'&]{1,20}$/.test(c.klas.trim()); }
+let SITECFG = false, SITENOTE = "";
+/* A settings file that was copied from the example without filling it in. */
+const isExample = c => !!c && (/JOUWPROJECT/i.test(String(c.url)) || /(\.\.\.|…)$/.test(String(c.key)) || String(c.key).length < 24);
+function okCfg(c) { return !!c && !isExample(c) && typeof c.url === "string" && /^https:\/\/[a-z0-9.-]+$/i.test(c.url.replace(/\/+$/, "")) && typeof c.key === "string" && c.key.length > 0 && !/[^\x21-\x7e]/.test(c.key) && !/service_role|^sb_secret_/.test(c.key) && typeof c.klas === "string" && /^[^<>"'&]{1,20}$/.test(c.klas.trim()); }
 function loadSiteCfg(force) {
   if (!force && (!/^https?:$/.test(location.protocol) || typeof fetch !== "function")) return Promise.resolve(false);
   const loc = store.get("cfg", null); if (loc && typeof loc.url === "string") return Promise.resolve(false);
   if (cloudOn()) return Promise.resolve(false);
   let p; try { p = fetch("klasbord.json", { cache: "no-store" }); } catch (e) { return Promise.resolve(false); }
-  return p.then(r => r && r.ok ? r.json() : null).then(c => { if (!okCfg(c)) return false;
+  return p.then(r => r && r.ok ? r.json() : null).then(c => { if (c && isExample(c)) { SITENOTE = "In klasbord.json naast deze pagina staat nog het voorbeeld (JOUWPROJECT of een sleutel met puntjes). Vul daar het echte Project URL en de publishable sleutel in."; if ($("#c_url")) drawTeacher(SITENOTE); return false; } if (!okCfg(c)) return false;
     let klas = c.klas.trim(); try { const q = new URLSearchParams(location.search).get("klas"); if (q && /^[A-Za-z0-9 _-]{1,20}$/.test(q)) klas = q; } catch (e) {}
     CFG = { url: c.url.replace(/\/+$/, ""), key: c.key, klas }; SITECFG = true;
     if ($('[data-a="story"]')) home(); /* redraw only if the dashboard is what is on screen */
